@@ -1,0 +1,19 @@
+{{- /* What the release guard reads. It owns the HTTPRoute for <model>.example.com and sets its weights. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.model }}-release
+  labels:
+    model-hosting/release: "true"
+    model-hosting/team: {{ .Values.team }}
+data:
+  release.json: |
+    {{- dict
+        "model" .Values.model
+        "stable_version" .Values.version
+        "canary_version" (.Values.canary | default dict).version
+        "steps" .Values.release.steps
+        "step_seconds" .Values.release.stepSeconds
+        "max_error_rate" .Values.release.maxErrorRate
+        "latency_p95_ms" .Values.latency_p95_ms
+      | toJson | nindent 4 }}

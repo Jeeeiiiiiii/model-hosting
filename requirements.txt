@@ -1,0 +1,12 @@
+# Tooling and tests. The model server's own pins are in model-server/requirements.txt.
+mlflow==3.18.0
+xgboost==3.4.1
+scikit-learn==1.7.2
+pandas==2.3.3
+fastapi>=0.115,<1
+uvicorn>=0.32,<1
+prometheus-client>=0.21,<1
+jsonschema>=4.23,<5
+PyYAML==6.0.3
+httpx>=0.27,<1
+pytest==9.2.0

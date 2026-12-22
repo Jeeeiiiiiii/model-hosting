@@ -1,0 +1,58 @@
+# The release guard: shifts traffic to canaries step by step and rolls back on its own.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: model-hosting-system
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: release-guard, namespace: model-hosting-system}
+---
+# Only what it needs, only in the models namespace: read release ConfigMaps and canary pods,
+# own the release HTTPRoutes, and record Events.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: release-guard, namespace: models}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes]
+    verbs: [get, list, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: release-guard, namespace: models}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-guard}
+subjects: [{kind: ServiceAccount, name: release-guard, namespace: model-hosting-system}]
+---
+# The release routes live in `models` but attach to the shared Gateway in `kserve`.
+# KServe's own routes need the same permission, so this is already allowed (from: All).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: release-guard, namespace: model-hosting-system, labels: {app: release-guard}}
+spec:
+  replicas: 1   # one decision-maker; a second replica would race on the same routes
+  selector: {matchLabels: {app: release-guard}}
+  template:
+    metadata: {labels: {app: release-guard}}
+    spec:
+      serviceAccountName: release-guard
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: guard
+          image: release-guard:dev
+          imagePullPolicy: Never
+          env:
+            - {name: WATCH_NAMESPACE, value: models}
+            - {name: TICK_SECONDS, value: "5"}
+          ports: [{containerPort: 9090, name: metrics}]
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

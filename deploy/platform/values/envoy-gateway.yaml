@@ -1,0 +1,46 @@
+# Envoy Gateway settings for the LLM gateway (Agent Router, formerly Envoy AI Gateway).
+# From the project's manifests/envoy-gateway-values.yaml and examples/token_ratelimit addon.
+config:
+  envoyGateway:
+    gateway:
+      controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    logging:
+      level:
+        default: info
+    provider:
+      type: Kubernetes
+      kubernetes:
+        rateLimitDeployment:
+          patch:
+            type: StrategicMerge
+            value:
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - imagePullPolicy: IfNotPresent
+                        name: envoy-ratelimit
+                        image: docker.io/envoyproxy/ratelimit:60d8e81b
+    extensionApis:
+      enableEnvoyPatchPolicy: true
+      enableBackend: true                 # AI backends are Envoy Gateway `Backend` objects
+    # Agent Router adjusts the xDS Envoy Gateway generates (token counting, provider translation).
+    extensionManager:
+      hooks:
+        xdsTranslator:
+          translation:
+            listener: {includeAll: true}
+            route: {includeAll: true}
+            cluster: {includeAll: true}
+            secret: {includeAll: true}
+          post: [Translation, Cluster, Route]
+      service:
+        fqdn:
+          hostname: ai-gateway-controller.envoy-ai-gateway-system.svc.cluster.local
+          port: 1063
+    # Token budgets are global rate limits; counters live in Redis.
+    rateLimit:
+      backend:
+        type: Redis
+        redis:
+          url: redis.redis-system.svc.cluster.local:6379

@@ -1,0 +1,41 @@
+# One shared entry point for every model endpoint: Gateway API on Envoy Gateway.
+# (Not ingress-nginx: it was retired in March 2026.)
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: envoy}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: cluster-ip
+    namespace: envoy-gateway-system
+---
+# kind has no load balancer, so a LoadBalancer Service stays <pending> and the Gateway never
+# reports Programmed. A ClusterIP Service gets an address; the scenarios port-forward to it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata: {name: cluster-ip, namespace: envoy-gateway-system}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService: {type: ClusterIP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: kserve-ingress-gateway, namespace: kserve}
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes: {namespaces: {from: All}}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: models
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

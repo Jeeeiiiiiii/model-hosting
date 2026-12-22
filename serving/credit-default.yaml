@@ -1,0 +1,11 @@
+model: credit-default
+version: 2
+team: credit-risk
+owner: credit-risk-team
+latency_p95_ms: 100
+replicas:
+  min: 1
+  max: 3
+resources:
+  cpu: 250m
+  memory: 768Mi

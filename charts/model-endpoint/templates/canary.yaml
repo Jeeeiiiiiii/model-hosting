@@ -1,0 +1,4 @@
+{{- /* The canary: only while the serving file has a `canary`. The release guard decides how much traffic it gets. */ -}}
+{{- with .Values.canary }}
+{{ include "model-endpoint.isvc" (dict "root" $ "name" (printf "%s-canary" $.Values.model) "version" .version "latency" (default 0 .chaos_latency_ms) "role" "canary") }}
+{{- end }}

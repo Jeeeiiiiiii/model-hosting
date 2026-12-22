@@ -1,0 +1,35 @@
+{{- /*
+Idle hours: with a `schedule` in the serving file, the stable endpoint runs only inside the window
+and scales to zero outside it. KEDA owns the replica count (cron trigger for the window, CPU inside it);
+the InferenceService is told not to create its own HPA. Requests outside the window get 503.
+Request-driven scale-from-zero is left out on purpose: KServe supports it only in Knative mode.
+*/ -}}
+{{- with .Values.schedule }}
+{{- $days := ternary "1-5" "*" (eq .days "mon-fri") }}
+{{- $start := splitList ":" .start }}
+{{- $end := splitList ":" .end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $.Values.model }}-schedule
+  labels:
+    model-hosting/team: {{ $.Values.team }}
+spec:
+  scaleTargetRef:
+    name: {{ $.Values.model }}-predictor
+  minReplicaCount: 0
+  maxReplicaCount: {{ $.Values.replicas.max }}
+  cooldownPeriod: 60
+  pollingInterval: 15
+  triggers:
+    - type: cron
+      metadata:
+        timezone: {{ .timezone | quote }}
+        start: {{ printf "%d %d * * %s" (atoi (index $start 1)) (atoi (index $start 0)) $days | quote }}
+        end: {{ printf "%d %d * * %s" (atoi (index $end 1)) (atoi (index $end 0)) $days | quote }}
+        desiredReplicas: {{ $.Values.replicas.min | quote }}
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ $.Values.cpuTargetPercent | quote }}
+{{- end }}

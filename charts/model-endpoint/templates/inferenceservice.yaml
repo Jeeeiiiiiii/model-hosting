@@ -1,0 +1,2 @@
+{{- /* The stable version: always present. */ -}}
+{{ include "model-endpoint.isvc" (dict "root" . "name" .Values.model "version" .Values.version "latency" .Values.extraLatencyMs "role" "stable") }}

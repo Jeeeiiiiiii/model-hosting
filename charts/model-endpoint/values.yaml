@@ -1,0 +1,10 @@
+# Filled from serving/<model>.yaml. These are only defaults for platform-owned settings.
+image: model-server:dev
+mlflowTrackingUri: http://mlflow.mlops.svc:5000
+cpuTargetPercent: 70
+extraLatencyMs: 0     # scenarios only: rehearse a slow release
+# Progressive release, run by the release guard when the serving file has a `canary`.
+release:
+  steps: [10, 50, 100]    # canary traffic weight per step (%)
+  stepSeconds: 30         # observe each step this long before deciding
+  maxErrorRate: 0.01

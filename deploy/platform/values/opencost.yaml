@@ -1,0 +1,32 @@
+# Cost per team: OpenCost prices each pod's CPU and memory and aggregates by the
+# model-hosting/team label the chart puts on every endpoint.
+opencost:
+  exporter:
+    defaultClusterId: mlops-kind
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 384Mi}
+  prometheus:
+    internal:
+      enabled: true
+      namespaceName: prometheus
+      serviceName: prometheus-server
+      port: 80
+  ui: {enabled: false}
+  # kind has no cloud bill, so prices are set here, per vCPU-hour and per GB-hour, close to a
+  # general-purpose on-demand instance. The chart's own defaults came out at $1.25 per core-hour,
+  # which made the first cost report about 40x too high. Real AWS prices replace these on EKS.
+  customPricing:
+    enabled: true
+    provider: custom
+    costModel:
+      description: Lab prices, roughly an m7i on-demand vCPU and GB in a US region
+      CPU: "0.0336"
+      spotCPU: "0.0101"
+      RAM: "0.0045"
+      spotRAM: "0.0014"
+      GPU: "0.95"
+      storage: "0.00011"
+      zoneNetworkEgress: "0.01"
+      regionNetworkEgress: "0.01"
+      internetNetworkEgress: "0.09"

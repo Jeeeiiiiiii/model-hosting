@@ -1,0 +1,5 @@
+apiVersion: v2
+name: model-endpoint
+description: One model endpoint on KServe (Standard mode), from a team's serving/<model>.yaml.
+type: application
+version: 0.1.0

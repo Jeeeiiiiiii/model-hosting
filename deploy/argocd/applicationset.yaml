@@ -1,0 +1,34 @@
+# The paved road: every serving/<model>.yaml in Git becomes an Argo CD Application that renders the
+# shared chart with that file as its values. Adding a model is adding a file; removing the file removes it.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: model-endpoints
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: http://hosting-git:8080/git/hosting-gitops.git
+        revision: main
+        files: [{path: "serving/*.yaml"}]
+        # Lab: look for new or removed files every 20 s (default 180 s, which made
+        # "commit to live" 193 s in the first measured run).
+        requeueAfterSeconds: 20
+  template:
+    metadata:
+      name: "endpoint-{{ .path.filenameNormalized | trimSuffix \".yaml\" }}"
+      labels: {app.kubernetes.io/part-of: model-hosting}
+    spec:
+      project: default
+      source:
+        repoURL: http://hosting-git:8080/git/hosting-gitops.git
+        targetRevision: main
+        path: charts/model-endpoint
+        helm:
+          releaseName: "{{ .model }}"
+          valueFiles: ["../../serving/{{ .path.filename }}"]
+      destination: {server: "https://kubernetes.default.svc", namespace: models}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}

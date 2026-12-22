@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model endpoint request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model",
+    "version",
+    "team",
+    "owner",
+    "latency_p95_ms",
+    "replicas",
+    "resources"
+  ],
+  "properties": {
+    "model": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "team": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,40}$"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 2
+    },
+    "latency_p95_ms": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 5000
+    },
+    "replicas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ],
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu",
+        "memory"
+      ],
+      "properties": {
+        "cpu": {
+          "type": "string",
+          "pattern": "^([0-9]{2,4}m|[1-4])$"
+        },
+        "memory": {
+          "type": "string",
+          "pattern": "^[0-9]{2,4}Mi$|^[1-4]Gi$"
+        }
+      }
+    },
+    "canary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version"
+      ],
+      "description": "A new version to release gradually next to `version`. The release guard shifts traffic step by step and rolls back on its own if p95 latency or errors break the target.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chaos_latency_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000,
+          "description": "Lab rehearsal only: add this much latency to every canary request."
+        }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "days",
+        "start",
+        "end",
+        "timezone"
+      ],
+      "description": "Run only inside this window and scale to zero outside it (requests outside get 503).",
+      "properties": {
+        "days": {
+          "enum": [
+            "mon-fri",
+            "every-day"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "timezone": {
+          "type": "string",
+          "pattern": "^[A-Za-z]+(/[A-Za-z_]+)+$|^UTC$"
+        }
+      }
+    }
+  }
+}

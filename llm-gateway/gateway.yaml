@@ -1,0 +1,206 @@
+# The LLM gateway: one OpenAI-compatible endpoint for every team.
+#   - each team has its own API key; the gateway turns it into an `x-team` header
+#   - each team has a token budget per hour (counted from the provider's reported usage)
+#   - model "assistant": a hosted provider first, a small local model if it fails
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata: {name: llm-gateway}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: llm-gateway, namespace: llm}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata: {name: llm-gateway, namespace: llm}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService: {type: ClusterIP}          # kind has no load balancer
+      envoyDeployment:
+        container:
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: llm-gateway, namespace: llm}
+spec:
+  gatewayClassName: llm-gateway
+  listeners:
+    - {name: http, protocol: HTTP, port: 80}
+---
+# The default 32 KiB buffer is too small for LLM requests and responses.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata: {name: llm-buffer, namespace: llm}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: llm-gateway}]
+  connection: {bufferLimit: 8Mi}
+---
+# ---- per-team keys -------------------------------------------------------------------------------
+# Secret keys are team names, values are their API keys (created by scripts/llm-gateway.ps1, not in Git).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata: {name: team-keys, namespace: llm}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: llm-gateway}]
+  apiKeyAuth:
+    credentialRefs: [{name: team-api-keys}]
+    extractFrom: [{headers: [x-api-key]}]
+    forwardClientIDHeader: x-team            # downstream sees which team, never the key
+---
+# ---- routing and fallback ------------------------------------------------------------------------
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata: {name: assistant, namespace: llm}
+spec:
+  parentRefs: [{name: llm-gateway, kind: Gateway, group: gateway.networking.k8s.io}]
+  rules:
+    - matches: [{headers: [{type: Exact, name: x-ai-eg-model, value: assistant}]}]
+      backendRefs:
+        - {name: hosted, priority: 0, modelNameOverride: hosted-stand-in}
+        - {name: local, priority: 1, modelNameOverride: "qwen2.5:0.5b"}
+  llmRequestCosts:
+    - {metadataKey: llm_input_token, type: InputToken}
+    - {metadataKey: llm_output_token, type: OutputToken}
+    - {metadataKey: llm_total_token, type: TotalToken}
+---
+# Budgets and fallback in ONE policy on the route. A route-level BackendTrafficPolicy replaces a
+# gateway-level one instead of merging: with the budget on the Gateway and the retry here, Envoy
+# Gateway marked the budget "Overridden" and it silently didn't apply.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: assistant-traffic, namespace: llm}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: assistant}]
+  rateLimit:
+    type: Global
+    global:
+      rules:
+        - clientSelectors:
+            - headers: [{name: x-team, type: Distinct}]   # one budget per team (x-team is set from the key)
+          limit: {requests: 300, unit: Hour}             # tokens per team per hour (small, to test)
+          cost:
+            request: {from: Number, number: 0}           # check the budget, charge nothing up front
+            response:
+              from: Metadata                             # then charge the tokens actually used
+              metadata: {namespace: io.envoy.ai_gateway, key: llm_total_token}
+  retry:
+    numAttemptsPerPriority: 1
+    numRetries: 2
+    perRetry:
+      backOff: {baseInterval: 100ms, maxInterval: 1s}
+      timeout: 20s
+    retryOn:
+      httpStatusCodes: [500, 502, 503]
+      triggers: [connect-failure, retriable-status-codes]
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: hosted, namespace: llm}
+spec:
+  schema: {name: OpenAI}
+  backendRef: {name: hosted, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: hosted, namespace: llm}
+spec:
+  endpoints: [{fqdn: {hostname: hosted-provider.llm.svc.cluster.local, port: 80}}]
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: local, namespace: llm}
+spec:
+  schema: {name: OpenAI}
+  backendRef: {name: local, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: local, namespace: llm}
+spec:
+  endpoints: [{fqdn: {hostname: ollama.llm.svc.cluster.local, port: 11434}}]
+---
+# ---- the two providers -----------------------------------------------------------------------------
+# A stand-in for a hosted provider (Claude, in production): no API key is available in this lab.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hosted-provider, namespace: llm, labels: {app: hosted-provider}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: hosted-provider}}
+  template:
+    metadata: {labels: {app: hosted-provider}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: provider
+          image: llm-mock-provider:dev
+          imagePullPolicy: Never
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 192Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hosted-provider, namespace: llm}
+spec:
+  selector: {app: hosted-provider}
+  ports: [{port: 80, targetPort: 8080}]
+---
+# The fallback: a 0.5B-parameter model on CPU with Ollama. Small and slow, but it answers.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ollama, namespace: llm, labels: {app: ollama}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: ollama}}
+  template:
+    metadata: {labels: {app: ollama}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: ollama
+          image: docker.io/ollama/ollama:0.40.13
+          command: [sh, -c]
+          # Serve, pull the model once (cached on the volume), keep serving.
+          args: ["ollama serve & sleep 3 && ollama pull qwen2.5:0.5b && wait"]
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: OLLAMA_MODELS, value: /models}
+            - {name: OLLAMA_KEEP_ALIVE, value: "24h"}
+          ports: [{containerPort: 11434}]
+          readinessProbe:
+            exec: {command: [sh, -c, "ollama list | grep -q qwen2.5:0.5b"]}
+            periodSeconds: 10
+            failureThreshold: 60
+          resources: {requests: {cpu: 500m, memory: 768Mi}, limits: {memory: 1536Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: models, mountPath: /models}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: ollama-models}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: ollama-models, namespace: llm}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: ollama, namespace: llm}
+spec:
+  selector: {app: ollama}
+  ports: [{port: 11434, targetPort: 11434}]

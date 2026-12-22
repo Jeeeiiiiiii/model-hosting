@@ -1,0 +1,17 @@
+# Just enough Prometheus for OpenCost: container usage (cAdvisor) and kube-state-metrics.
+alertmanager: {enabled: false}
+prometheus-pushgateway: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+server:
+  retention: 12h
+  persistentVolume: {enabled: false}
+  global: {scrape_interval: 30s}
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+# kube-state-metrics exports no pod labels unless allowlisted; OpenCost needs the team label
+# to group costs (it showed everything as __unallocated__ without this).
+kube-state-metrics:
+  metricLabelsAllowlist:
+    - pods=[model-hosting/team]
+    - namespaces=[model-hosting/team]
