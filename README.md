@@ -155,6 +155,19 @@ team app ── x-api-key ──▶ LLM gateway (Envoy + Agent Router)
 The hosted provider is a stand-in that speaks the OpenAI API and can be told to fail: there is no
 Claude API key in this lab. Swapping it for Claude is a backend and a credential, not a code change.
 
+### Who pays after a fallback?
+
+If the first provider does the work but answers too late, it still bills for it. The gateway only counts the
+answer it delivered, from the fallback, so that cost belongs to no team.
+[`llm-gateway/cost_report.py`](llm-gateway/cost_report.py) joins the gateway's log with the provider's usage
+and shows, per team, what was counted, what was billed and the difference. If anything doesn't match, the
+report says **INCOMPLETE** and names it.
+
+**State: tested with made-up records, not yet run on the live gateway.** [`scenarios/llm_cost.py`](scenarios/llm_cost.py)
+is that run. It also checks a change that hasn't been proven yet: falling back when the provider is slow, not
+only when it returns an error. Prices in `prices.yaml` are invented. Reasons and limits:
+[ADR 0013](docs/decisions/0013-cost-after-fallback.md).
+
 ## Terraform
 
 [`terraform/`](terraform/README.md): a platform-cluster module (VPC, EKS 1.34, Pod Identity agent) and a
@@ -253,4 +266,4 @@ releases and practitioner reports on 2026-11-17 ([report](docs/decisions/revalid
 - **Request-driven scale from zero:** left out on purpose (see Decisions).
 - **A second team's model.** Only the credit model is served; the fraud model is waiting on its real
   training data.
-- **The CI workflow has not run**: the repo has no GitHub remote yet.
+- **The CI workflow has not run**: it only runs on pull requests, and none has been opened yet.

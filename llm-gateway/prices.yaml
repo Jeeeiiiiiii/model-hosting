@@ -1,0 +1,4 @@
+# US dollars per million tokens. INVENTED for the lab: replace them with the contract's prices.
+hosted-stand-in: {input: 3.00, output: 15.00}
+# Our own model sends no bill. Its price should come from what the node costs to run.
+"qwen2.5:0.5b": {input: 0.05, output: 0.10, self_hosted: true}
