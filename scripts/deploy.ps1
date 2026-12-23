@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 Push-Location $script:RepoRoot
 try {
     Write-Output "model-server image"
-    $null = Invoke-Native "docker" @("build", "-q", "-t", "model-server:dev", "model-server")
+    $null = Invoke-Native "docker" @("build", "-q", "--build-arg", "REVISION=$(git describe --always --dirty --abbrev=40 --exclude=*)", "-t", "model-server:dev", "model-server")
     $null = Invoke-Kind load docker-image model-server:dev --name mlops
     $null = Invoke-Native "docker" @("build", "-q", "-t", "release-guard:dev", "release-guard")
     $null = Invoke-Kind load docker-image release-guard:dev --name mlops

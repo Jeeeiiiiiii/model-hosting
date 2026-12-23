@@ -22,6 +22,8 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 
 NAME = os.environ.get("MODEL_NAME", "")
 VERSION = os.environ.get("MODEL_VERSION", "")
+# The commit the image was built from, set at build time. With the model version it says exactly what runs.
+REVISION = os.environ.get("IMAGE_REVISION", "unknown")
 # Optional: a fixed extra delay per request, to rehearse a slow release (scenarios only).
 EXTRA_LATENCY_MS = float(os.environ.get("EXTRA_LATENCY_MS", "0"))
 
@@ -85,7 +87,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 def ready(name: str):
     if name != NAME:
         raise HTTPException(404, f"model {name} not served here")
-    return {"name": NAME, "ready": "model" in state, "version": int(VERSION),
+    return {"name": NAME, "ready": "model" in state, "version": int(VERSION), "revision": REVISION,
             "algo": state["tags"].get("algo"), "feature_set": state["tags"].get("feature_set")}
 
 
@@ -118,6 +120,7 @@ async def predict(name: str, request: Request):
         return {
             "model_name": NAME,
             "model_version": int(VERSION),
+            "revision": REVISION,
             "predictions": [round(float(s), 6) for s in scores],
             "decisions": ["review" if s >= state["threshold"] else "approve" for s in scores],
         }

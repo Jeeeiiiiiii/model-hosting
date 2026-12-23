@@ -130,6 +130,18 @@ The prices are lab prices (about $0.034 per vCPU-hour and $0.0045 per GB-hour, s
 `deploy/platform/values/opencost.yaml`). One small CPU model costs cents; the same schedule on a GPU
 endpoint is where it matters.
 
+## Is the new version the one being tested?
+
+When a new pod crashes at startup, Kubernetes keeps the old one serving, so a test on the shared address can
+pass against yesterday's model. trivago described this in
+[October 2026](https://tech.trivago.com/post/2026-10-20-spin-up-test-tear-down-how-trivago-runs-600-preview-environments-on-kubernetes)
+for their preview environments. Here every answer names the model version and the commit its image was built from, and
+[`scripts/assert_release.py`](scripts/assert_release.py) checks both before testing and on every test request.
+[`scenarios/wrong_version.py`](scenarios/wrong_version.py) shows it with real model servers,
+[7 of 7 checks](docs/results/wrong-version.md): the candidate crashes, a plain test still passes, and the check fails
+while the old version keeps answering. It runs local processes, with a small proxy standing in for the Kubernetes
+Service; **it hasn't run on the cluster yet**, and CI doesn't call it yet.
+
 ## LLM gateway
 
 One OpenAI-compatible endpoint for every team, built on Agent Router (formerly Envoy AI Gateway) on the
