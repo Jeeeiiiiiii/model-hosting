@@ -5,7 +5,9 @@ $ErrorActionPreference = "Stop"
 Push-Location $script:RepoRoot
 try {
     Write-Output "model-server image"
-    $null = Invoke-Native "docker" @("build", "-q", "--build-arg", "REVISION=$(git describe --always --dirty --abbrev=40 --exclude=*)", "-t", "model-server:dev", "model-server")
+    $revision = git describe --always --dirty --abbrev=40 "--exclude=*"
+    if ($LASTEXITCODE -ne 0 -or -not $revision) { throw "can't tell which commit this is; the image would be unidentifiable" }
+    $null = Invoke-Native "docker" @("build", "-q", "--build-arg", "REVISION=$revision", "-t", "model-server:dev", "model-server")
     $null = Invoke-Kind load docker-image model-server:dev --name mlops
     $null = Invoke-Native "docker" @("build", "-q", "-t", "release-guard:dev", "release-guard")
     $null = Invoke-Kind load docker-image release-guard:dev --name mlops

@@ -22,7 +22,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 
 NAME = os.environ.get("MODEL_NAME", "")
 VERSION = os.environ.get("MODEL_VERSION", "")
-# The commit the image was built from, set at build time. With the model version it says exactly what runs.
+# The commit the image was built from, set at build time. (Not a full identity: base image and libraries can differ.)
 REVISION = os.environ.get("IMAGE_REVISION", "unknown")
 # Optional: a fixed extra delay per request, to rehearse a slow release (scenarios only).
 EXTRA_LATENCY_MS = float(os.environ.get("EXTRA_LATENCY_MS", "0"))

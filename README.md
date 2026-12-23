@@ -141,6 +141,7 @@ for their preview environments. Here every answer names the model version and th
 [7 of 7 checks](docs/results/wrong-version.md): the candidate crashes, a plain test still passes, and the check fails
 while the old version keeps answering. It runs local processes, with a small proxy standing in for the Kubernetes
 Service; **it hasn't run on the cluster yet**, and CI doesn't call it yet.
+There, a rebuilt image only takes effect after the model pods restart, because the lab reuses one image tag.
 
 ## LLM gateway
 

@@ -97,7 +97,8 @@ def main() -> int:
         requests.write_text(json.dumps([{"instances": [LATE, ON_TIME], "expected": first["predictions"]}]))
 
         with server(3, "commit-2", 18202) as (p, log):
-            check("The candidate crashes at startup", p.poll() is not None, (log.strip().splitlines() or ["no output"])[-1][:200])
+            why = next((x.strip() for x in log.splitlines() if "Error: " in x and "refusing to serve it" in x), "it stopped for another reason")
+            check("The candidate crashes at startup", p.poll() is not None and "refusing" in why, why[:200])
             r = ask(SHARED)
             check("A plain test on the shared address passes anyway", r.status_code == 200 and r.json()["predictions"] == first["predictions"],
                   f"200 and the right answers, from v{r.json()['model_version']} at {r.json()['revision']}")
