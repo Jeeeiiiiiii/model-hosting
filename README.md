@@ -130,6 +130,16 @@ The prices are lab prices (about $0.034 per vCPU-hour and $0.0045 per GB-hour, s
 `deploy/platform/values/opencost.yaml`). One small CPU model costs cents; the same schedule on a GPU
 endpoint is where it matters.
 
+## Can people use the endpoint yet?
+
+A running pod isn't a usable endpoint. [`scripts/endpoint_ready.py`](scripts/endpoint_ready.py) checks the deployment, route,
+gateway and certificate separately, makes a real HTTPS request, and says what is still missing. With `--wait` it reports
+ready by itself once the certificate arrives, and after a renewal it waits until five connections in a row get the new one.
+CyberAgent described the same false "ready" for its notebooks in
+[August 2026](https://developers.cyberagent.co.jp/blog/archives/64574/) and solved it with a controller; this is a
+checker, not a controller. The tests use a real TLS server and pretend cluster objects. **It hasn't run on the
+cluster yet**, which has no HTTPS listener so far.
+
 ## LLM gateway
 
 One OpenAI-compatible endpoint for every team, built on Agent Router (formerly Envoy AI Gateway) on the
